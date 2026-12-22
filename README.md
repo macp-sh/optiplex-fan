@@ -22,7 +22,7 @@ Test computer: OptiPlex 7000 Micro, Intel i5-12500T.
 | Continuous 12 W load | optiplex-fan | 1,720 RPM | 56 °C to 61 °C |
 | Full load for 10 minutes | Dell firmware | 3,260 RPM to 4,470 RPM | 80 °C maximum |
 | Full load for 10 minutes | optiplex-fan | 3,050 RPM to 3,260 RPM | 82 °C maximum |
-| Six full loads of 15 seconds | optiplex-fan | 1,740 RPM to 3,360 RPM | 85 °C maximum |
+| Six full loads of 15 seconds, on two computers | optiplex-fan | 1,740 RPM to 3,370 RPM | 87 °C maximum |
 
 **The CPU did not decrease its speed because of heat in these tests.** The CPU recorded zero thermal throttle events.
 The highest temperature in all tests was 88 °C. Thermal throttle starts at 100 °C.

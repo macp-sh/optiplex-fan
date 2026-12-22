@@ -20,12 +20,13 @@ Test computer: OptiPlex 7000 Micro, Intel i5-12500T.
 |---|---|---|---|
 | Continuous 12 W load | Dell firmware | 2,520 RPM | 51 °C to 54 °C |
 | Continuous 12 W load | optiplex-fan | 1,720 RPM | 56 °C to 61 °C |
-| Full load for 150 seconds | Dell firmware | 3,000 RPM to 3,290 RPM | 85 °C maximum |
+| Sudden full load for 150 seconds | Dell firmware | 3,000 RPM to 3,290 RPM | 85 °C maximum |
+| Sudden full load for 150 seconds | optiplex-fan, then Dell firmware | 1,620 RPM to 3,220 RPM | 84 °C maximum |
 
 **The CPU did not decrease its speed because of heat in these tests.** The CPU recorded zero thermal throttle events.
 Thermal throttle starts at 100 °C.
 
-At continuous full load, the CPU temperature is more than 75 °C. Thus, the Dell firmware controls the fan. The Intel
+At full load, the CPU temperature becomes more than 75 °C. Thus, the Dell firmware controls the fan. The Intel
 power limit decreases the CPU speed after approximately 30 seconds. optiplex-fan does not change this limit.
 
 

@@ -8,7 +8,7 @@ repository = "https://github.com/macp-sh/optiplex-fan"
 publish = false
 
 [dependencies]
-signal-hook = "0.3"
+signal-hook = "0.4"
 
 # Panics must unwind: Fan's Drop is one of the ways control goes back to Dell (src/fan.rs).
 [profile.release]

@@ -180,7 +180,9 @@ other in approximately 15 seconds.
 Each second, optiplex-fan selects low or high. The fan does not have time to get to the selected speed. Thus, the fan
 speed stays between low and high, near the target speed.
 
-![Fan speed for five minutes. The speed decreases from 2,548 RPM to 1,700 RPM in less than one minute. Then it stays near 1,720 RPM.](docs/holding-steady.svg)
+![Fan speed for five minutes. Dell firmware: approximately 2,554 RPM. optiplex-fan: a decrease to 1,700 RPM in less than one minute, then approximately 1,720 RPM.](docs/holding-steady.svg)
+
+<sub>Dell: the five minutes before optiplex-fan started, on the same computer.</sub>
 
 ## Other models
 

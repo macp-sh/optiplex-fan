@@ -50,7 +50,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { quiet_rpm: 1700.0, quiet_temp: 60.0, max_rpm: 3200.0, hot_temp: 80.0, resume_temp: 65.0 }
+        Settings { quiet_rpm: 1700.0, quiet_temp: 60.0, max_rpm: 3500.0, hot_temp: 80.0, resume_temp: 65.0 }
     }
 }
 
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn holds_a_speed_between_the_levels() {
         for (up, down) in [(190.0, 100.0), (120.0, 120.0), (250.0, 90.0)] {
-            for (cpu, want) in [(50.0, 1700.0), (67.5, 2450.0)] {
+            for (cpu, want) in [(50.0, 1700.0), (67.5, 2600.0)] {
                 let mut c = Controller::new(Settings { resume_temp: 70.0, ..Default::default() });
                 let mut p = Plant::new(2600.0, up, down);
                 let mut seen = vec![];
@@ -293,14 +293,14 @@ mod tests {
         let mut c = Controller::new(Settings::default());
         let (handed_over, _) = follow(&mut c, (0..900).map(|t| if t < 60 { 57.0 } else { 77.0 }));
         assert!(!handed_over);
-        assert_eq!(c.target(), Some(3200.0));
+        assert_eq!(c.target(), Some(3500.0));
     }
 
     #[test]
     fn the_speed_falls_more_slowly_than_it_rises() {
         let mut c = Controller::new(Settings::default());
         follow(&mut c, (0..5).map(|_| 57.0));
-        let climb = (0..600).take_while(|_| !follow(&mut c, [79.0].into_iter()).0 && c.target() < Some(3200.0)).count();
+        let climb = (0..600).take_while(|_| !follow(&mut c, [79.0].into_iter()).0 && c.target() < Some(3500.0)).count();
         assert!(climb < 90, "took {climb} s to reach full speed");
         follow(&mut c, (0..60).map(|_| 50.0));
         assert!(c.target().unwrap() > 2500.0);

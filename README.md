@@ -8,7 +8,7 @@ optiplex-fan is a Linux service that decreases the fan speed of the Dell OptiPle
 When the CPU is cool, the Dell firmware operates the fan at 2,000 RPM or more. optiplex-fan operates it at 1,700 RPM.
 When the CPU becomes hot, or if there is a failure, the Dell firmware controls the fan again.
 
-![Fan speed by CPU temperature. Dell firmware: 2,000 RPM at 44 °C, 3,300 RPM at 79 °C. optiplex-fan: 1,700 RPM to 60 °C, then an increase to 3,200 RPM at 75 °C. The Dell firmware controls the fan from 80 °C.](docs/fan-curve.svg)
+![Fan speed by CPU temperature. Dell firmware: 2,000 RPM at 44 °C, 3,300 RPM at 79 °C. optiplex-fan: 1,700 RPM to 60 °C, then an increase to 3,500 RPM at 75 °C. The Dell firmware controls the fan from 80 °C.](docs/fan-curve.svg)
 
 <sub>Dell: median of one week of data from two computers, and of the tests above 80 °C. optiplex-fan: target speed.</sub>
 
@@ -21,11 +21,11 @@ Test computer: OptiPlex 7000 Micro, Intel i5-12500T.
 | Continuous 12 W load | Dell firmware | 2,520 RPM | 51 °C to 54 °C |
 | Continuous 12 W load | optiplex-fan | 1,720 RPM | 56 °C to 61 °C |
 | Full load for 10 minutes | Dell firmware | 3,260 RPM to 4,470 RPM | 80 °C maximum |
-| Full load for 10 minutes | optiplex-fan | 3,050 RPM to 3,260 RPM | 82 °C maximum |
-| Six full loads of 15 seconds, on two computers | optiplex-fan | 1,740 RPM to 3,370 RPM | 87 °C maximum |
+| Full load for 8 minutes, on two computers | optiplex-fan | 3,290 RPM to 3,630 RPM | 86 °C maximum |
+| Ten full loads of 45 seconds, on two computers | optiplex-fan | 1,730 RPM to 3,630 RPM | 89 °C maximum |
 
 **The CPU did not decrease its speed because of heat in these tests.** The CPU recorded zero thermal throttle events.
-The highest temperature in all tests was 88 °C. Thermal throttle starts at 100 °C.
+The highest temperature in all tests was 89 °C. Thermal throttle starts at 100 °C.
 
 At continuous full load, the Intel power limit decreases the CPU speed after approximately 30 seconds. optiplex-fan does
 not change this limit.
@@ -35,12 +35,15 @@ not change this limit.
 | CPU temperature | Control | Fan speed |
 |---|---|---|
 | 60 °C or less | optiplex-fan | 1,700 RPM |
-| 60 °C to 75 °C | optiplex-fan | 1,700 RPM to 3,200 RPM |
-| 75 °C to 80 °C | optiplex-fan | 3,200 RPM |
+| 60 °C to 75 °C | optiplex-fan | 1,700 RPM to 3,500 RPM |
+| 75 °C to 80 °C | optiplex-fan | 3,500 RPM |
 | 80 °C or more | Dell firmware | Set by the Dell firmware |
 
 optiplex-fan uses the average CPU temperature of the last 30 seconds. Thus, the fan speed increases gradually during a
 short load. The speed decreases more slowly than it increases.
+
+At more than 70 °C, optiplex-fan usually operates the fan faster than the Dell firmware. This keeps the CPU below 80 °C
+during a long load. If the CPU becomes hotter, the Dell firmware can increase the fan speed to more than 4,000 RPM.
 
 The Dell firmware controls the fan when one of these conditions occurs:
 
@@ -150,7 +153,7 @@ To change the settings, use `services.optiplex-fan.extraArgs`.
 |---|---|---|
 | `--quiet-rpm` | 1700 | Sets the minimum target speed |
 | `--quiet-temp` | 60 | Sets the temperature at which the speed starts to increase |
-| `--max-rpm` | 3200 | Sets the maximum target speed, which starts 5 °C below `--hot-temp` |
+| `--max-rpm` | 3500 | Sets the maximum target speed, which starts 5 °C below `--hot-temp` |
 | `--hot-temp` | 80 | Sets the average temperature at which the Dell firmware controls the fan |
 | `--resume-temp` | 65 | Sets the temperature at which optiplex-fan controls the fan again |
 

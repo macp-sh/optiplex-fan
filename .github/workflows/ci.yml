@@ -1,0 +1,47 @@
+name: ci
+
+# Format, clippy, tests, the Nix build and the failsafe test in a VM, on every PR and push to main. `gate` is the
+# single required check on main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  nix:
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The VM test needs KVM, which the runner has but does not open to every user.
+      - run: sudo chmod 666 /dev/kvm
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix flake check --print-build-logs
+
+  gate:
+    if: always() && github.event_name == 'pull_request'
+    needs: [checks, nix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Everything passed
+        if: needs.checks.result != 'success' || needs.nix.result != 'success'
+        run: exit 1
+      - run: echo "All checks passed."

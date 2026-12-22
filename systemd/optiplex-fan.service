@@ -1,0 +1,36 @@
+[Unit]
+Description=Quiet, smooth fan control for the Dell OptiPlex 7000 Micro
+Documentation=https://github.com/macp-sh/optiplex-fan
+After=systemd-modules-load.service
+# After this many failures in an hour it stays stopped, with Dell in control.
+StartLimitIntervalSec=3600
+StartLimitBurst=10
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/optiplex-fan run
+# Runs however the service ended, including a crash, SIGKILL or a watchdog kill, when the program itself cannot act.
+# https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#ExecStopPost=
+ExecStopPost=/usr/local/bin/optiplex-fan release
+# A hang: no finished pass in this long, and systemd kills it.
+WatchdogSec=15
+Restart=always
+RestartSec=30
+TimeoutStartSec=30
+TimeoutStopSec=10
+# Keep it running when the machine is busy or short of memory, which is when the fan matters.
+Nice=-10
+OOMScoreAdjust=-900
+LimitCORE=0
+# Root, for the fan's files in /sys, and nothing else.
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

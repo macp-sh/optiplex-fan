@@ -42,8 +42,8 @@ not change this limit.
 optiplex-fan uses the average CPU temperature of the last 30 seconds. Thus, the fan speed increases gradually during a
 short load. The speed decreases more slowly than it increases.
 
-At more than 70 °C, optiplex-fan usually operates the fan faster than the Dell firmware. This keeps the CPU below 80 °C
-during a long load. If the CPU becomes hotter, the Dell firmware can increase the fan speed to more than 4,000 RPM.
+At more than 70 °C, optiplex-fan usually operates the fan faster than the Dell firmware. This keeps the average
+CPU temperature below 80 °C during a long load. If the average becomes higher, the Dell firmware can increase the fan speed to more than 4,000 RPM.
 
 The Dell firmware controls the fan when one of these conditions occurs:
 

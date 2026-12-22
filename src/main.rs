@@ -38,8 +38,8 @@ commands:
 options for run:
   --quiet-rpm N    speed while the CPU is cool (1700)
   --quiet-temp C   CPU temperature up to which that speed is held (60)
-  --max-rpm N      speed reached at --hot-temp (3000)
-  --hot-temp C     CPU temperature at which Dell takes over (75)
+  --max-rpm N      speed reached 5 C below --hot-temp (3200)
+  --hot-temp C     average CPU temperature at which Dell takes over (80)
   --resume-temp C  average CPU temperature below which, for a minute, we take it back (65)
   --any-model      run on a model this has not been tested on
 

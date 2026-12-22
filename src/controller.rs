@@ -4,16 +4,25 @@
 //! them over 15 seconds or so rather than jumping, so switching once a second holds a speed in between. A slow PI loop
 //! sets the share of seconds spent on high, and an accumulator spreads those seconds evenly.
 
-/// Seconds the CPU must stay at the hot temperature before Dell takes over: single one-second spikes are common.
-const HOT_SECONDS: u32 = 3;
-/// This far above the hot temperature, Dell takes over at once.
+/// Bursts of load are ridden out: the CPU jumps 15 C within two seconds, before any fan can answer, and handing a slow
+/// fan to Dell then makes it surge to 4,000 RPM after the burst has passed. So Dell takes over on the average, or when
+/// the CPU stays this far above the hot temperature for this many seconds.
 const VERY_HOT_MARGIN: f64 = 10.0;
+const VERY_HOT_SECONDS: u32 = 3;
+/// And never above this, whatever the settings: the CPU throttles at 100 C.
+const VERY_HOT_MAX: f64 = 90.0;
+/// Full speed is reached this far below the hot temperature, so a long load settles short of handing over.
+const HEADROOM: f64 = 5.0;
+/// The speed rises over at least this many degrees, so that the fan is well under way before Dell is needed.
+const MIN_RISE: f64 = 10.0;
 /// Seconds everything must stay cool before we take the fan back from Dell.
 const COOL_SECONDS: u32 = 60;
 /// Time constant of the temperature average, in seconds.
 const SMOOTHING: f64 = 30.0;
-/// How fast the target speed may move, in RPM per second. The fan itself manages 100 or more.
-const TARGET_SLEW: f64 = 40.0;
+/// How fast the target speed may move, in RPM per second. The fan itself manages 100 or more. Down is slower, so that
+/// one job after another does not make the fan rise and fall.
+const SLEW_UP: f64 = 40.0;
+const SLEW_DOWN: f64 = 10.0;
 /// Errors this small are left alone: the firmware moves the fan in steps of about 30 RPM, and chasing them is audible.
 const DEADBAND: f64 = 40.0;
 /// Loop gains, in share of high per RPM of error. Tuned on an OptiPlex 7000 Micro, whose fan answers about 3 s late.
@@ -31,8 +40,9 @@ pub struct Settings {
     /// Speed held while the CPU is at or below quiet_temp.
     pub quiet_rpm: f64,
     pub quiet_temp: f64,
-    /// Speed reached at hot_temp, where Dell takes over.
+    /// Speed reached HEADROOM below hot_temp.
     pub max_rpm: f64,
+    /// Average at which Dell takes over.
     pub hot_temp: f64,
     /// Below this, for a minute, we take the fan back.
     pub resume_temp: f64,
@@ -40,7 +50,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { quiet_rpm: 1700.0, quiet_temp: 60.0, max_rpm: 3000.0, hot_temp: 75.0, resume_temp: 65.0 }
+        Settings { quiet_rpm: 1700.0, quiet_temp: 60.0, max_rpm: 3200.0, hot_temp: 80.0, resume_temp: 65.0 }
     }
 }
 
@@ -60,14 +70,17 @@ impl Settings {
         if !(30.0..=85.0).contains(&self.hot_temp) {
             return Err("hot-temp must be between 30 and 85".into());
         }
-        if self.quiet_temp >= self.hot_temp || self.resume_temp >= self.hot_temp {
-            return Err("quiet-temp and resume-temp must be below hot-temp".into());
+        if self.quiet_temp > self.hot_temp - HEADROOM - MIN_RISE {
+            return Err(format!("quiet-temp must be at least {} below hot-temp", HEADROOM + MIN_RISE));
+        }
+        if self.resume_temp >= self.hot_temp {
+            return Err("resume-temp must be below hot-temp".into());
         }
         Ok(())
     }
 
     fn speed_for(&self, temp: f64) -> f64 {
-        let x = ((temp - self.quiet_temp) / (self.hot_temp - self.quiet_temp)).clamp(0.0, 1.0);
+        let x = ((temp - self.quiet_temp) / (self.hot_temp - HEADROOM - self.quiet_temp)).clamp(0.0, 1.0);
         self.quiet_rpm + x * (self.max_rpm - self.quiet_rpm)
     }
 }
@@ -100,7 +113,7 @@ pub struct Controller {
     settings: Settings,
     manual: bool,
     average: Option<f64>,
-    hot_for: u32,
+    very_hot_for: u32,
     cool_for: u32,
     target: f64,
     integral: f64,
@@ -115,7 +128,7 @@ impl Controller {
             settings,
             manual: false,
             average: None,
-            hot_for: 0,
+            very_hot_for: 0,
             // A cool machine is taken over at once at start; only a handover has to be waited out.
             cool_for: COOL_SECONDS,
             target: 0.0,
@@ -140,12 +153,11 @@ impl Controller {
         let average = self.average.map_or(r.cpu, |a| a + (r.cpu - a) / SMOOTHING);
         self.average = Some(average);
 
-        self.hot_for = if r.cpu >= self.settings.hot_temp { self.hot_for + 1 } else { 0 };
-        // The average too: a load that dips below the limit every other second is still hot.
-        let hot = self.hot_for >= HOT_SECONDS
-            || average >= self.settings.hot_temp
-            || r.cpu >= self.settings.hot_temp + VERY_HOT_MARGIN
-            || r.others == Others::Hot;
+        let very_hot = r.cpu >= (self.settings.hot_temp + VERY_HOT_MARGIN).min(VERY_HOT_MAX);
+        // Counted down, not reset, by a cooler second: a throttling CPU dips.
+        self.very_hot_for =
+            if very_hot { (self.very_hot_for + 1).min(VERY_HOT_SECONDS) } else { self.very_hot_for.saturating_sub(1) };
+        let hot = average >= self.settings.hot_temp || self.very_hot_for >= VERY_HOT_SECONDS || r.others == Others::Hot;
         if hot {
             self.manual = false;
             self.cool_for = 0;
@@ -169,7 +181,7 @@ impl Controller {
         }
 
         let wanted = self.settings.speed_for(average);
-        self.target += (wanted - self.target).clamp(-TARGET_SLEW, TARGET_SLEW);
+        self.target += (wanted - self.target).clamp(-SLEW_DOWN, SLEW_UP);
         let error = self.target - r.rpm;
 
         self.stopped_for = if r.rpm <= 0.0 { self.stopped_for + 1 } else { 0 };
@@ -233,7 +245,7 @@ mod tests {
     #[test]
     fn holds_a_speed_between_the_levels() {
         for (up, down) in [(190.0, 100.0), (120.0, 120.0), (250.0, 90.0)] {
-            for (cpu, want) in [(50.0, 1700.0), (67.5, 2350.0)] {
+            for (cpu, want) in [(50.0, 1700.0), (67.5, 2450.0)] {
                 let mut c = Controller::new(Settings { resume_temp: 70.0, ..Default::default() });
                 let mut p = Plant::new(2600.0, up, down);
                 let mut seen = vec![];
@@ -255,33 +267,64 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_brief_spike_changes_nothing_and_a_lasting_one_hands_over() {
-        let mut c = Controller::new(Settings::default());
-        assert_ne!(c.step(reading(50.0, 1700.0)).unwrap(), Command::Dell);
-        assert_ne!(c.step(reading(80.0, 1700.0)).unwrap(), Command::Dell);
-        assert_ne!(c.step(reading(80.0, 1700.0)).unwrap(), Command::Dell);
-        assert_ne!(c.step(reading(50.0, 1700.0)).unwrap(), Command::Dell);
-        for _ in 0..2 {
-            assert_ne!(c.step(reading(76.0, 1700.0)).unwrap(), Command::Dell);
+    /// Steps through the temperatures with a fan that does as it is told; whether Dell got the fan, and the top target.
+    fn follow(c: &mut Controller, temps: impl Iterator<Item = f64>) -> (bool, f64) {
+        let (mut handed_over, mut top) = (false, 0.0_f64);
+        for cpu in temps {
+            let rpm = c.target().unwrap_or(1700.0);
+            handed_over |= c.step(reading(cpu, rpm)).unwrap() == Command::Dell;
+            top = top.max(c.target().unwrap_or(0.0));
         }
-        assert_eq!(c.step(reading(76.0, 1700.0)).unwrap(), Command::Dell);
+        (handed_over, top)
     }
 
     #[test]
-    fn a_load_that_keeps_dipping_below_the_limit_still_hands_over() {
+    fn a_burst_is_ridden_out_quietly() {
         let mut c = Controller::new(Settings::default());
-        let temps = [83.0, 84.0, 74.0];
-        let handed_over =
-            (0..300).any(|i| c.step(reading(temps[i % 3], 1700.0)).unwrap_or(Command::Low) == Command::Dell);
-        assert!(handed_over);
+        // Ten seconds of full load each minute, for half an hour.
+        let temps = (0..1800).map(|t| if t % 60 >= 50 { 82.0 } else { 57.0 });
+        let (handed_over, top) = follow(&mut c, temps);
+        assert!(!handed_over);
+        assert!(top < 2500.0, "rose to {top}");
     }
 
     #[test]
-    fn very_hot_or_a_hot_ssd_hands_over_at_once() {
+    fn a_long_load_gets_full_speed_without_a_handover() {
         let mut c = Controller::new(Settings::default());
-        assert_ne!(c.step(reading(50.0, 1700.0)).unwrap(), Command::Dell);
-        assert_eq!(c.step(reading(85.0, 1700.0)).unwrap(), Command::Dell);
+        let (handed_over, _) = follow(&mut c, (0..900).map(|t| if t < 60 { 57.0 } else { 77.0 }));
+        assert!(!handed_over);
+        assert_eq!(c.target(), Some(3200.0));
+    }
+
+    #[test]
+    fn the_speed_falls_more_slowly_than_it_rises() {
+        let mut c = Controller::new(Settings::default());
+        follow(&mut c, (0..5).map(|_| 57.0));
+        let climb = (0..600).take_while(|_| !follow(&mut c, [79.0].into_iter()).0 && c.target() < Some(3200.0)).count();
+        assert!(climb < 90, "took {climb} s to reach full speed");
+        follow(&mut c, (0..60).map(|_| 50.0));
+        assert!(c.target().unwrap() > 2500.0);
+        follow(&mut c, (0..300).map(|_| 50.0));
+        assert_eq!(c.target(), Some(1700.0));
+    }
+
+    #[test]
+    fn a_load_that_stays_hot_hands_over_even_if_it_dips() {
+        let mut c = Controller::new(Settings::default());
+        let temps = [86.0, 87.0, 76.0];
+        assert!(!follow(&mut c, (0..60).map(|_| 57.0)).0);
+        assert!(follow(&mut c, (0..200).map(|t| temps[t % 3])).0);
+    }
+
+    #[test]
+    fn very_hot_for_three_seconds_or_a_hot_ssd_hands_over() {
+        let mut c = Controller::new(Settings::default());
+        assert!(!follow(&mut c, [50.0, 92.0, 92.0, 50.0, 50.0].into_iter()).0);
+        // A dip between them does not start the count again.
+        assert!(follow(&mut c, [98.0, 98.0, 89.0, 98.0, 98.0].into_iter()).0);
+        // The limit stays at 90 when hot-temp is raised.
+        let mut c = Controller::new(Settings { hot_temp: 85.0, ..Default::default() });
+        assert!(follow(&mut c, [50.0, 91.0, 91.0, 91.0].into_iter()).0);
         let mut c = Controller::new(Settings::default());
         assert_eq!(c.step(Reading { others: Others::Hot, ..reading(50.0, 1700.0) }).unwrap(), Command::Dell);
     }
@@ -289,7 +332,10 @@ mod tests {
     #[test]
     fn takes_the_fan_back_only_after_a_cool_minute() {
         let mut c = Controller::new(Settings::default());
-        assert_eq!(c.step(reading(90.0, 2600.0)).unwrap(), Command::Dell);
+        // However long it was hot.
+        for _ in 0..1000 {
+            assert_eq!(c.step(reading(90.0, 2600.0)).unwrap(), Command::Dell);
+        }
         let mut waited = 0;
         while c.step(reading(50.0, 2600.0)).unwrap() == Command::Dell {
             waited += 1;
@@ -327,6 +373,7 @@ mod tests {
             Settings { max_rpm: 1500.0, ..Default::default() },
             Settings { hot_temp: 95.0, ..Default::default() },
             Settings { resume_temp: 80.0, ..Default::default() },
+            Settings { quiet_temp: 66.0, ..Default::default() },
             Settings { quiet_temp: f64::NAN, ..Default::default() },
         ] {
             assert!(bad.validate().is_err(), "{bad:?}");

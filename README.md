@@ -8,9 +8,9 @@ optiplex-fan is a Linux service that decreases the fan speed of the Dell OptiPle
 When the CPU is cool, the Dell firmware operates the fan at 2,000 RPM or more. optiplex-fan operates it at 1,700 RPM.
 When the CPU becomes hot, or if there is a failure, the Dell firmware controls the fan again.
 
-![Fan speed by CPU temperature. Dell firmware: 2,000 RPM at 44 °C, 3,300 RPM at 79 °C. optiplex-fan: 1,700 RPM to 60 °C, then an increase to 3,000 RPM at 75 °C. The Dell firmware controls the fan from 75 °C.](docs/fan-curve.svg)
+![Fan speed by CPU temperature. Dell firmware: 2,000 RPM at 44 °C, 3,300 RPM at 79 °C. optiplex-fan: 1,700 RPM to 60 °C, then an increase to 3,200 RPM at 75 °C. The Dell firmware controls the fan from 80 °C.](docs/fan-curve.svg)
 
-<sub>Dell: median of one week of data from two computers. optiplex-fan: target speed.</sub>
+<sub>Dell: median of one week of data from two computers, and of the tests above 80 °C. optiplex-fan: target speed.</sub>
 
 ## Test results
 
@@ -20,31 +20,32 @@ Test computer: OptiPlex 7000 Micro, Intel i5-12500T.
 |---|---|---|---|
 | Continuous 12 W load | Dell firmware | 2,520 RPM | 51 °C to 54 °C |
 | Continuous 12 W load | optiplex-fan | 1,720 RPM | 56 °C to 61 °C |
-| Sudden full load for 150 seconds | Dell firmware | 3,000 RPM to 3,290 RPM | 85 °C maximum |
-| Sudden full load for 150 seconds | optiplex-fan, then Dell firmware | 1,620 RPM to 3,220 RPM | 84 °C maximum |
+| Full load for 10 minutes | Dell firmware | 3,260 RPM to 4,470 RPM | 80 °C maximum |
+| Full load for 10 minutes | optiplex-fan | 3,050 RPM to 3,260 RPM | 82 °C maximum |
+| Six full loads of 15 seconds | optiplex-fan | 1,740 RPM to 3,360 RPM | 85 °C maximum |
 
 **The CPU did not decrease its speed because of heat in these tests.** The CPU recorded zero thermal throttle events.
-Thermal throttle starts at 100 °C.
+The highest temperature in all tests was 88 °C. Thermal throttle starts at 100 °C.
 
-At full load, the CPU temperature becomes more than 75 °C. Thus, the Dell firmware controls the fan. The Intel
-power limit decreases the CPU speed after approximately 30 seconds. optiplex-fan does not change this limit.
-
+At continuous full load, the Intel power limit decreases the CPU speed after approximately 30 seconds. optiplex-fan does
+not change this limit.
 
 ## Operation
 
 | CPU temperature | Control | Fan speed |
 |---|---|---|
 | 60 °C or less | optiplex-fan | 1,700 RPM |
-| 60 °C to 75 °C | optiplex-fan | 1,700 RPM to 3,000 RPM |
-| 75 °C or more | Dell firmware | Set by the Dell firmware |
+| 60 °C to 75 °C | optiplex-fan | 1,700 RPM to 3,200 RPM |
+| 75 °C to 80 °C | optiplex-fan | 3,200 RPM |
+| 80 °C or more | Dell firmware | Set by the Dell firmware |
 
-optiplex-fan uses the average CPU temperature of the last 30 seconds to set the fan speed.
+optiplex-fan uses the average CPU temperature of the last 30 seconds. Thus, the fan speed increases gradually during a
+short load. The speed decreases more slowly than it increases.
 
 The Dell firmware controls the fan when one of these conditions occurs:
 
-- The average CPU temperature is 75 °C.
-- The CPU temperature is 75 °C or more for 3 seconds.
-- The CPU temperature is 85 °C.
+- The average CPU temperature is 80 °C.
+- The CPU temperature is 90 °C or more for 3 seconds.
 - The SSD temperature is 70 °C.
 - The memory temperature is 75 °C.
 
@@ -149,8 +150,8 @@ To change the settings, use `services.optiplex-fan.extraArgs`.
 |---|---|---|
 | `--quiet-rpm` | 1700 | Sets the minimum target speed |
 | `--quiet-temp` | 60 | Sets the temperature at which the speed starts to increase |
-| `--max-rpm` | 3000 | Sets the maximum target speed |
-| `--hot-temp` | 75 | Sets the temperature at which the Dell firmware controls the fan |
+| `--max-rpm` | 3200 | Sets the maximum target speed, which starts 5 °C below `--hot-temp` |
+| `--hot-temp` | 80 | Sets the average temperature at which the Dell firmware controls the fan |
 | `--resume-temp` | 65 | Sets the temperature at which optiplex-fan controls the fan again |
 
 1. Open the service settings:
